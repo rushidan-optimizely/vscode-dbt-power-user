@@ -194,7 +194,17 @@ export class DBTProject implements Disposable {
       modelName: string,
       limit: number,
     ) => {
-      if (limit === 0) {
+      // Check if the query is a SELECT or WITH query
+      const cleanQuery = query
+        .replace(/--.*$/gm, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .trim()
+        .toUpperCase();
+      const isSelectOrWith =
+        cleanQuery.startsWith("SELECT") || cleanQuery.startsWith("WITH");
+
+      // If limit is 0 OR it's not a SELECT/WITH query, we bypass the limit logic
+      if (limit === 0 || !isSelectOrWith) {
         const integration = (this.dbtProjectIntegration as any)
           .currentIntegration;
         if (integration) {
@@ -212,7 +222,8 @@ export class DBTProject implements Disposable {
             integration._getQueryPatched = true;
           }
           // Call integration.executeSQL directly to bypass the adapter's limit check
-          return integration.executeSQL(query, limit, modelName);
+          // We pass 0 as limit to trigger the patched getQuery logic above
+          return integration.executeSQL(query, 0, modelName);
         }
       }
       return originalExecuteSQLWithLimit(query, modelName, limit);

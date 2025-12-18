@@ -363,6 +363,26 @@ export class QueryResultPanel extends AltimateWebviewProvider {
         isHistoryTab ? "QueryHistoryExecuteSql" : "QueryBookmarkExecuteSql",
       );
       if (message.limit !== undefined) {
+        if (message.limit === 0) {
+          const cleanQuery = message.query
+            .replace(/--.*$/gm, "")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .trim()
+            .toUpperCase();
+          if (
+            cleanQuery.startsWith("SELECT") ||
+            cleanQuery.startsWith("WITH")
+          ) {
+            const answer = await window.showWarningMessage(
+              "You are running a query without a limit. This might increase database load. Do you want to proceed?",
+              { modal: true },
+              "Yes",
+            );
+            if (answer !== "Yes") {
+              return;
+            }
+          }
+        }
         await project.executeSQLWithLimitOnQueryPanel(
           message.query,
           "",
@@ -591,6 +611,25 @@ export class QueryResultPanel extends AltimateWebviewProvider {
         query = cteString + query;
       }
     }
+
+    if (message.limit === 0) {
+      const cleanQuery = query
+        .replace(/--.*$/gm, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .trim()
+        .toUpperCase();
+      if (cleanQuery.startsWith("SELECT") || cleanQuery.startsWith("WITH")) {
+        const answer = await window.showWarningMessage(
+          "You are running a query without a limit. This might increase database load. Do you want to proceed?",
+          { modal: true },
+          "Yes",
+        );
+        if (answer !== "Yes") {
+          return;
+        }
+      }
+    }
+
     this.telemetry.sendTelemetryEvent("QueryActiveWindowExecuteSql");
     await project.executeSQLWithLimitOnQueryPanel(
       query,
