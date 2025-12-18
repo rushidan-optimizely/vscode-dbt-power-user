@@ -217,10 +217,14 @@ export class QueryResultPanel extends AltimateWebviewProvider {
       .get("disableQueryHistory", false);
 
     const limit = workspace.getConfiguration("dbt").get<number>("queryLimit");
+    const maxRowCountPerPage = workspace
+      .getConfiguration("dbt")
+      .get<number>("maxRowCountPerPage", 100);
     if (this._panel) {
       await this._panel.webview.postMessage({
         command: OutboundCommand.GetContext,
         limit,
+        maxRowCountPerPage,
         perspectiveTheme,
         queryHistoryDisabled,
         activeEditor: {

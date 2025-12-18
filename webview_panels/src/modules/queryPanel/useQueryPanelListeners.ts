@@ -1,30 +1,31 @@
+import { executeRequestInSync } from "@modules/app/requestExecutor";
 import { IncomingMessageProps } from "@modules/app/types";
+import { panelLogger } from "@modules/logger";
 import { useCallback, useEffect, useRef } from "react";
-import { useQueryPanelDispatch } from "./QueryPanelProvider";
+import { HINTS } from "./constants";
 import {
   resetData,
+  setActiveEditor,
   setCompiledCodeMarkup,
   setHintIndex,
   setLimit,
   setLoading,
+  setMaxRowCountPerPage,
   setPerspectiveTheme,
-  setQueryHistoryDisabled,
   setQueryExecutionInfo,
   setQueryHistory,
+  setQueryHistoryDisabled,
   setQueryResults,
   setQueryResultsError,
   setViewType,
-  setActiveEditor,
 } from "./context/queryPanelSlice";
-import useQueryPanelState from "./useQueryPanelState";
-import { panelLogger } from "@modules/logger";
-import { executeRequestInSync } from "@modules/app/requestExecutor";
-import { HINTS } from "./constants";
 import {
   QueryHistory,
   QueryPanelStateProps,
   QueryPanelViewType,
 } from "./context/types";
+import { useQueryPanelDispatch } from "./QueryPanelProvider";
+import useQueryPanelState from "./useQueryPanelState";
 
 const useQueryPanelListeners = (): { loading: boolean } => {
   const dispatch = useQueryPanelDispatch();
@@ -156,6 +157,8 @@ const useQueryPanelListeners = (): { loading: boolean } => {
         case "getContext":
           // @ts-expect-error valid type
           dispatch(setLimit(args.limit as number));
+          // @ts-expect-error valid type
+          dispatch(setMaxRowCountPerPage(args.maxRowCountPerPage as number));
           // @ts-expect-error valid type
           dispatch(setPerspectiveTheme(args.perspectiveTheme as string));
           dispatch(

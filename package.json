@@ -217,6 +217,12 @@
             "default": 500,
             "minimum": 1
           },
+          "dbt.maxRowCountPerPage": {
+            "type": "integer",
+            "description": "Max row count per page for query results.",
+            "default": 100,
+            "minimum": 1
+          },
           "dbt.perspectiveTheme": {
             "type": "string",
             "description": "Theme for perspective viewer in query results panel",

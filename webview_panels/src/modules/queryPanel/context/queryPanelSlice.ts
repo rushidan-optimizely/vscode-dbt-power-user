@@ -1,10 +1,10 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { QueryPanelTitleTabState } from "../components/QueryPanelContents/types";
 import {
   QueryBookmarkResponse,
   QueryPanelStateProps,
   QueryPanelViewType,
 } from "./types";
-import { QueryPanelTitleTabState } from "../components/QueryPanelContents/types";
 
 export const initialState = {
   viewType: QueryPanelViewType.DEFAULT,
@@ -15,6 +15,7 @@ export const initialState = {
   compiledCodeMarkup: undefined,
   hintIndex: -1,
   limit: undefined,
+  maxRowCountPerPage: 100,
   perspectiveTheme: "Vintage",
   queryHistory: [],
   queryBookmarks: {},
@@ -95,6 +96,12 @@ const queryPanelSlice = createSlice({
     setLimit: (state, action: PayloadAction<QueryPanelStateProps["limit"]>) => {
       state.limit = action.payload;
     },
+    setMaxRowCountPerPage: (
+      state,
+      action: PayloadAction<QueryPanelStateProps["maxRowCountPerPage"]>,
+    ) => {
+      state.maxRowCountPerPage = action.payload;
+    },
     setQueryResultsError: (
       state,
       action: PayloadAction<QueryPanelStateProps["queryResultsError"]>,
@@ -142,6 +149,7 @@ export const {
   setQueryExecutionInfo,
   setQueryResults,
   setLimit,
+  setMaxRowCountPerPage,
   setPerspectiveTheme,
   setQueryHistory,
   setQueryBookmarks,

@@ -1,30 +1,36 @@
 import perspective, { TableData } from "@finos/perspective";
 import "@finos/perspective-viewer";
-import "@finos/perspective-viewer-datagrid";
-import "@finos/perspective-viewer-d3fc";
 import {
   HTMLPerspectiveViewerElement,
   PerspectiveViewerConfig,
 } from "@finos/perspective-viewer";
-import "./themes.css";
-import "@finos/perspective-viewer/dist/css/pro.css";
-import "@finos/perspective-viewer/dist/css/pro-dark.css";
-import "@finos/perspective-viewer/dist/css/vaporwave.css";
-import "@finos/perspective-viewer/dist/css/solarized.css";
-import "@finos/perspective-viewer/dist/css/solarized-dark.css";
+import "@finos/perspective-viewer-d3fc";
+import "@finos/perspective-viewer-datagrid";
 import "@finos/perspective-viewer/dist/css/monokai.css";
-import "./PerspectivePlugins";
-import { CSSProperties, useEffect, useRef, useState } from "react";
-import { panelLogger } from "@modules/logger";
+import "@finos/perspective-viewer/dist/css/pro-dark.css";
+import "@finos/perspective-viewer/dist/css/pro.css";
+import "@finos/perspective-viewer/dist/css/solarized-dark.css";
+import "@finos/perspective-viewer/dist/css/solarized.css";
+import "@finos/perspective-viewer/dist/css/vaporwave.css";
+import { executeRequestInAsync } from "@modules/app/requestExecutor";
 import useAppContext from "@modules/app/useAppContext";
+import { panelLogger } from "@modules/logger";
+import { setPerspectiveTheme } from "@modules/queryPanel/context/queryPanelSlice";
+import { useQueryPanelDispatch } from "@modules/queryPanel/QueryPanelProvider";
+import useQueryPanelState from "@modules/queryPanel/useQueryPanelState";
+import {
+  Drawer,
+  DrawerRef,
+  Pagination,
+  PaginationItem,
+  PaginationLink,
+} from "@uicore";
+import { CSSProperties, useEffect, useRef, useState } from "react";
+import { useErrorBoundary } from "react-error-boundary";
 import classes from "./perspective.module.scss";
 import perspectiveStyles from "./perspective.scss?inline";
-import { executeRequestInAsync } from "@modules/app/requestExecutor";
-import useQueryPanelState from "@modules/queryPanel/useQueryPanelState";
-import { useQueryPanelDispatch } from "@modules/queryPanel/QueryPanelProvider";
-import { setPerspectiveTheme } from "@modules/queryPanel/context/queryPanelSlice";
-import { Drawer, DrawerRef } from "@uicore";
-import { useErrorBoundary } from "react-error-boundary";
+import "./PerspectivePlugins";
+import "./themes.css";
 
 interface Props {
   data: TableData;
@@ -44,13 +50,40 @@ const PerspectiveViewer = ({
 
   const { showBoundary } = useErrorBoundary();
 
-  const { perspectiveTheme } = useQueryPanelState();
+  const { perspectiveTheme, maxRowCountPerPage } = useQueryPanelState();
   const dispatch = useQueryPanelDispatch();
   const [tableRendered, setTableRendered] = useState(false);
   const [drawerData, setDrawerData] = useState<string>("");
   const [drawerTitle, setDrawerTitle] = useState<string>("");
   const perspectiveViewerRef = useRef<HTMLPerspectiveViewerElement>(null);
   const drawerRef = useRef<DrawerRef | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [paginatedData, setPaginatedData] = useState<TableData>([]);
+
+  useEffect(() => {
+    if (!data || !Array.isArray(data)) {
+      return;
+    }
+    const limit =
+      typeof maxRowCountPerPage === "number" ? maxRowCountPerPage : 100;
+    const start = (currentPage - 1) * limit;
+    const end = start + limit;
+    setPaginatedData(data.slice(start, end));
+  }, [data, currentPage, maxRowCountPerPage]);
+
+  useEffect(() => {
+    if (!perspectiveViewerRef.current || !paginatedData || !tableRendered) {
+      return;
+    }
+    perspectiveViewerRef.current
+      .getTable()
+      .then((table) => {
+        void table.replace(paginatedData);
+      })
+      .catch((err) => {
+        panelLogger.error("error while replacing perspective table data", err);
+      });
+  }, [paginatedData, tableRendered]);
 
   const config: PerspectiveViewerConfig = {
     theme: perspectiveTheme,
@@ -180,7 +213,7 @@ const PerspectiveViewer = ({
       // @ts-expect-error valid parameter
       const worker = perspective.worker(dataFormats);
       const table = await worker.table(schema);
-      await table.replace(data);
+      await table.replace(paginatedData);
 
       await perspectiveViewerRef.current.load(table);
       await perspectiveViewerRef.current.resetThemes([
@@ -296,6 +329,11 @@ const PerspectiveViewer = ({
       );
   }, [theme, tableRendered]);
 
+  const totalPages = Math.ceil(
+    ((Array.isArray(data) ? data.length : 0) ?? 0) /
+      (maxRowCountPerPage ?? 100),
+  );
+
   return (
     <>
       <perspective-viewer
@@ -303,6 +341,35 @@ const PerspectiveViewer = ({
         ref={perspectiveViewerRef}
         style={styles}
       ></perspective-viewer>
+      {totalPages > 1 && (
+        <div className="d-flex justify-content-center mt-2">
+          <Pagination>
+            <PaginationItem disabled={currentPage === 1}>
+              <PaginationLink first onClick={() => setCurrentPage(1)} />
+            </PaginationItem>
+            <PaginationItem disabled={currentPage === 1}>
+              <PaginationLink
+                previous
+                onClick={() => setCurrentPage(currentPage - 1)}
+              />
+            </PaginationItem>
+            <PaginationItem active>
+              <PaginationLink>
+                {currentPage} of {totalPages}
+              </PaginationLink>
+            </PaginationItem>
+            <PaginationItem disabled={currentPage === totalPages}>
+              <PaginationLink
+                next
+                onClick={() => setCurrentPage(currentPage + 1)}
+              />
+            </PaginationItem>
+            <PaginationItem disabled={currentPage === totalPages}>
+              <PaginationLink last onClick={() => setCurrentPage(totalPages)} />
+            </PaginationItem>
+          </Pagination>
+        </div>
+      )}
       <Drawer
         buttonProps={{ color: "primary", title: "Json Viewer" }}
         ref={drawerRef}

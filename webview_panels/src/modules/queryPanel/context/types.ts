@@ -1,6 +1,6 @@
 import { TableData } from "@finos/perspective";
-import { QueryPanelTitleTabState } from "../components/QueryPanelContents/types";
 import { User } from "@modules/app/types";
+import { QueryPanelTitleTabState } from "../components/QueryPanelContents/types";
 
 export interface QueryHistory {
   rawSql: string;
@@ -60,6 +60,7 @@ export interface QueryPanelStateProps {
   compiledCodeMarkup?: string;
   hintIndex: number;
   limit?: number;
+  maxRowCountPerPage?: number;
   perspectiveTheme: string;
   queryHistory: QueryHistory[];
   queryBookmarks: {
