@@ -182,6 +182,42 @@ export class DBTProject implements Disposable {
       this.retrieveDeferConfigFromSettings(),
     );
 
+    // Monkey-patch executeSQLWithLimit to support no limit (limit=0)
+    // This is a workaround because the adapter throws an error if limit <= 0
+    // and we want to support "No Limit" for raw SQL execution (e.g. DESCRIBE queries)
+    const originalExecuteSQLWithLimit =
+      this.dbtProjectIntegration.executeSQLWithLimit.bind(
+        this.dbtProjectIntegration,
+      );
+    this.dbtProjectIntegration.executeSQLWithLimit = async (
+      query: string,
+      modelName: string,
+      limit: number,
+    ) => {
+      if (limit === 0) {
+        const integration = (this.dbtProjectIntegration as any)
+          .currentIntegration;
+        if (integration) {
+          // Monkey-patch getQuery on the integration (for Python mode)
+          // We patch getQuery instead of getLimitQuery because getQuery controls the template usage
+          if (integration.getQuery && !integration._getQueryPatched) {
+            const originalGetQuery = integration.getQuery.bind(integration);
+            integration.getQuery = async (q: string, l: number) => {
+              if (l === 0) {
+                // Return raw query as the limit query, bypassing the template
+                return { queryTemplate: q, limitQuery: q };
+              }
+              return originalGetQuery(q, l);
+            };
+            integration._getQueryPatched = true;
+          }
+          // Call integration.executeSQL directly to bypass the adapter's limit check
+          return integration.executeSQL(query, limit, modelName);
+        }
+      }
+      return originalExecuteSQLWithLimit(query, modelName, limit);
+    };
+
     // Set up Node.js watcher events to emit VSCode events directly
     this.dbtProjectIntegration.on(
       DBTProjectIntegrationAdapterEvents.SOURCE_FILE_CHANGED,
@@ -1340,7 +1376,7 @@ export class DBTProject implements Disposable {
     modelName: string,
     limit: number,
   ) {
-    if (limit <= 0) {
+    if (limit < 0) {
       window.showErrorMessage("Please enter a positive number for query limit");
       return;
     }
@@ -1357,6 +1393,7 @@ export class DBTProject implements Disposable {
           modelName,
           limit,
         ),
+        limit,
         projectName: this.getProjectName(),
       },
     });

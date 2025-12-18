@@ -1,11 +1,11 @@
+import { PlayIcon } from "@assets/icons";
 import { executeRequestInAsync } from "@modules/app/requestExecutor";
-import { useQueryPanelDispatch } from "@modules/queryPanel/QueryPanelProvider";
 import { setLimit } from "@modules/queryPanel/context/queryPanelSlice";
+import { useQueryPanelDispatch } from "@modules/queryPanel/QueryPanelProvider";
 import useQueryPanelState from "@modules/queryPanel/useQueryPanelState";
 import { Input, Stack } from "@uicore";
 import { useEffect, useState } from "react";
 import styles from "./styles.module.scss";
-import { PlayIcon } from "@assets/icons";
 
 enum LimitSaveState {
   Default = 1,
@@ -15,17 +15,15 @@ enum LimitSaveState {
 
 const QueryLimit = (): JSX.Element => {
   const { limit, activeEditor } = useQueryPanelState();
-  const limitStr = limit?.toString() ?? "500";
+  const limitStr = limit === undefined || limit === 0 ? "" : limit.toString();
   const [value, setValue] = useState(limitStr);
   const [limitSaveState, setLimitSaveState] = useState(LimitSaveState.Default);
   const [isFocused, setIsFocused] = useState(false);
   const dispatch = useQueryPanelDispatch();
   const saveLimit = () => {
-    if (!value) {
-      return;
-    }
-    dispatch(setLimit(parseInt(value)));
-    executeRequestInAsync("updateConfig", { limit: parseInt(value) });
+    const newLimit = value ? parseInt(value) : 0;
+    dispatch(setLimit(newLimit));
+    executeRequestInAsync("updateConfig", { limit: newLimit });
     setLimitSaveState(LimitSaveState.Saved);
     setTimeout(() => {
       setLimitSaveState(LimitSaveState.Default);
@@ -76,14 +74,14 @@ const QueryLimit = (): JSX.Element => {
           <div
             className={[
               styles.playButton,
-              value && activeEditor?.filepath?.endsWith(".sql")
+              activeEditor?.filepath?.endsWith(".sql")
                 ? styles.active
                 : styles.inactive,
             ].join(" ")}
             onClick={() => {
-              if (value && activeEditor?.filepath?.endsWith(".sql")) {
+              if (activeEditor?.filepath?.endsWith(".sql")) {
                 executeRequestInAsync("executeQueryFromActiveWindow", {
-                  limit: parseInt(value),
+                  limit: value ? parseInt(value) : 0,
                 });
               }
             }}
