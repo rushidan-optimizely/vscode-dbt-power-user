@@ -26,6 +26,7 @@ import { PythonException } from "python-bridge";
 import { AltimateRequest } from "../altimate";
 import { DBTProjectContainer } from "../dbt_client/dbtProjectContainer";
 import { AltimateAuthService } from "../services/altimateAuthService";
+import { CteParser } from "../services/cteParser";
 import { QueryManifestService } from "../services/queryManifestService";
 import { SharedStateService } from "../services/sharedStateService";
 import { UsersService } from "../services/usersService";
@@ -277,6 +278,7 @@ export class QueryResultPanel extends AltimateWebviewProvider {
           payload.query as string,
           payload.fn as Promise<QueryExecution>,
           payload.projectName as string,
+          payload.limit as number,
         );
         break;
       case "queryResultTab:render":
@@ -360,7 +362,7 @@ export class QueryResultPanel extends AltimateWebviewProvider {
       this.telemetry.sendTelemetryEvent(
         isHistoryTab ? "QueryHistoryExecuteSql" : "QueryBookmarkExecuteSql",
       );
-      if (message.limit) {
+      if (message.limit !== undefined) {
         await project.executeSQLWithLimitOnQueryPanel(
           message.query,
           "",
@@ -577,6 +579,17 @@ export class QueryResultPanel extends AltimateWebviewProvider {
         selection.end.character,
       );
       query = activeEditor.document.getText(selectionRange);
+      const fullText = activeEditor.document.getText();
+      const parser = new CteParser();
+      const ctes = parser.findCtes(fullText);
+      const dependencies = parser.resolveDependencies(query, ctes);
+      if (dependencies.length > 0) {
+        const cteString =
+          "WITH " +
+          dependencies.map((c) => `${c.name} AS (${c.body})`).join(",\n") +
+          "\n";
+        query = cteString + query;
+      }
     }
     this.telemetry.sendTelemetryEvent("QueryActiveWindowExecuteSql");
     await project.executeSQLWithLimitOnQueryPanel(
@@ -689,10 +702,17 @@ export class QueryResultPanel extends AltimateWebviewProvider {
 
   /** A wrapper for {@link transmitData} which converts server
    * results interface ({@link ExecuteSQLResult}) to what the webview expects */
-  private async transmitDataWrapper(result: ExecuteSQLResult, query: string) {
+  private async transmitDataWrapper(
+    result: ExecuteSQLResult,
+    query: string,
+    limit?: number,
+  ) {
     const rows: JsonObj[] = [];
     // Convert compressed array format to dict[]
     for (let i = 0; i < result.table.rows.length; i++) {
+      if (limit && i >= limit) {
+        break;
+      }
       result.table.rows[i].forEach((value: any, j: any) => {
         rows[i] = { ...rows[i], [result.table.column_names[j]]: value };
       });
@@ -764,6 +784,7 @@ export class QueryResultPanel extends AltimateWebviewProvider {
     query: string,
     queryExecutionPromise: Promise<QueryExecution>,
     projectName: string,
+    limit?: number,
   ) {
     const start = Date.now();
     //using id to focus on the webview is more reliable than using the view title
@@ -777,7 +798,7 @@ export class QueryResultPanel extends AltimateWebviewProvider {
       const queryExecution = (this.queryExecution =
         await queryExecutionPromise);
       const output = await queryExecution.executeQuery();
-      const result = await this.transmitDataWrapper(output, query);
+      const result = await this.transmitDataWrapper(output, query, limit);
       this.updateQueryHistory(
         result,
         projectName,

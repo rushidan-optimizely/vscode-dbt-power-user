@@ -3,6 +3,7 @@ import { RunModelType } from "@altimateai/dbt-integration";
 import { Uri, window } from "vscode";
 import { GenerateModelFromSourceParams } from "../code_lens_provider/sourceModelCreationCodeLensProvider";
 import { DBTProjectContainer } from "../dbt_client/dbtProjectContainer";
+import { CteParser } from "../services/cteParser";
 import { NodeTreeItem } from "../treeview_provider/modelTreeviewProvider";
 import { extendErrorWithSupportLinks } from "../utils";
 
@@ -52,21 +53,33 @@ export class RunModel {
     }
   }
 
-  private getQuery() {
+  executeQueryOnActiveWindow() {
     if (!window.activeTextEditor) {
       return;
     }
     const cursor = window.activeTextEditor.selection;
-    return window.activeTextEditor.document.getText(
+    let query = window.activeTextEditor.document.getText(
       cursor.isEmpty ? undefined : cursor,
     );
-  }
 
-  executeQueryOnActiveWindow() {
-    const query = this.getQuery();
     if (query === undefined) {
       return;
     }
+
+    if (!cursor.isEmpty) {
+      const fullText = window.activeTextEditor.document.getText();
+      const parser = new CteParser();
+      const ctes = parser.findCtes(fullText);
+      const dependencies = parser.resolveDependencies(query, ctes);
+      if (dependencies.length > 0) {
+        const cteString =
+          "WITH " +
+          dependencies.map((c) => `${c.name} AS (${c.body})`).join(",\n") +
+          "\n";
+        query = cteString + query;
+      }
+    }
+
     const modelPath = window.activeTextEditor?.document.uri;
     if (modelPath) {
       const modelName = path.basename(modelPath.fsPath, ".sql");
