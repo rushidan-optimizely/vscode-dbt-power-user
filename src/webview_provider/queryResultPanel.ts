@@ -614,13 +614,97 @@ export class QueryResultPanel extends AltimateWebviewProvider {
       const fullText = activeEditor.document.getText();
       const parser = new CteParser();
       const ctes = parser.findCtes(fullText);
+
+      const selectionAnalysis = parser.parseCtesInSelection(query);
+      let definedCtesInSelection: string[] = [];
+
+      if (selectionAnalysis.ctes.length > 0) {
+        if (!selectionAnalysis.mainQuery.trim()) {
+          // Case: Selection is ONLY CTE definitions (e.g. "cte1 AS (...)")
+          // Action: Run "SELECT * FROM last_cte"
+          const lastCte =
+            selectionAnalysis.ctes[selectionAnalysis.ctes.length - 1];
+          query = `SELECT * FROM ${lastCte.name}`;
+          // Since we replaced the query, the CTEs are no longer "defined" in it,
+          // so we don't add them to definedCtesInSelection.
+          // They will be picked up as dependencies from fullText.
+        } else {
+          // Case: Selection is CTEs + Main Query (e.g. "cte1 AS (...), select * from cte1")
+          // Action: Use selection as is, but ensure it starts with WITH if needed.
+          // The parser removes "WITH", so we might need to add it back if we are constructing a full query.
+          // But here 'query' is the raw selection string.
+          // If the user selected "cte1 AS (...), select ...", it's missing "WITH".
+          // We will prepend "WITH" + dependencies later.
+          // We need to mark these CTEs as defined so we don't double-define them.
+          definedCtesInSelection = selectionAnalysis.ctes.map((c) =>
+            c.name.toLowerCase(),
+          );
+        }
+      }
+
       const dependencies = parser.resolveDependencies(query, ctes);
-      if (dependencies.length > 0) {
+      const dependenciesToAdd = dependencies.filter(
+        (dep) => !definedCtesInSelection.includes(dep.name.toLowerCase()),
+      );
+
+      if (dependenciesToAdd.length > 0) {
         const cteString =
           "WITH " +
-          dependencies.map((c) => `${c.name} AS (${c.body})`).join(",\n") +
+          dependenciesToAdd.map((c) => `${c.name} AS (${c.body})`).join(",\n") +
           "\n";
-        query = cteString + query;
+        // If the query already starts with "WITH", we need to merge?
+        // Actually, if the query is "cte1 AS (...), select ...", prepending "WITH dep AS (...)\n"
+        // makes it "WITH dep AS (...)\ncte1 AS (...), select ...".
+        // This is valid if there is a comma.
+        // Our constructed cteString ends with "\n".
+        // If the query starts with a CTE definition, it needs a comma before it if we prepend other CTEs.
+        // OR, we can just let the user's selection be part of the CTE chain.
+
+        // If the selection starts with "WITH", we should strip it to merge?
+        // But 'query' is raw selection.
+        // If selection is "WITH cte1 ...", and we prepend "WITH dep ...", we get double WITH.
+
+        // Simplest approach:
+        // 1. Strip "WITH" from query if present.
+        // 2. Prepend "WITH " + dependencies + "," + query.
+        // But query might be "SELECT ...". Then no comma.
+
+        // Let's refine:
+        let newQuery = cteString; // "WITH dep1 AS (...),\ndep2 AS (...)\n"
+        let queryToAppend = query.trim();
+
+        // Remove leading WITH from the user selection if it exists, to merge chains
+        if (/^with\s+/i.test(queryToAppend)) {
+          queryToAppend = queryToAppend.replace(/^with\s+/i, "");
+          // Ensure we have a comma between the prepended CTEs and the user's CTEs
+          newQuery = newQuery.trim() + ",\n" + queryToAppend;
+        } else {
+          // User selection doesn't start with WITH.
+          // It could be "SELECT ..." or "cte1 AS ...".
+          if (
+            selectionAnalysis.ctes.length > 0 &&
+            selectionAnalysis.mainQuery
+          ) {
+            // It starts with a CTE definition (e.g. "cte1 AS ...")
+            // We need a comma.
+            newQuery = newQuery.trim() + ",\n" + queryToAppend;
+          } else {
+            // It's likely just a SELECT or similar.
+            // No comma needed between CTE block and main query.
+            newQuery = newQuery + queryToAppend;
+          }
+        }
+        query = newQuery;
+      } else {
+        // No dependencies to add from outside.
+        // But if the selection was "cte1 AS (...), select ...", it's missing "WITH".
+        if (
+          selectionAnalysis.ctes.length > 0 &&
+          selectionAnalysis.mainQuery &&
+          !/^with\s+/i.test(query.trim())
+        ) {
+          query = "WITH " + query;
+        }
       }
     }
 

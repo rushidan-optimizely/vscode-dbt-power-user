@@ -7,7 +7,6 @@ export class CteParser {
   constructor() {}
 
   public findCtes(sql: string): Cte[] {
-    const ctes: Cte[] = [];
     // Remove comments to simplify parsing
     const cleanSql = this.removeComments(sql);
 
@@ -17,8 +16,27 @@ export class CteParser {
       return [];
     }
 
-    let remaining = cleanSql.substring(withMatch[0].length);
+    return this.parseCteLoop(cleanSql.substring(withMatch[0].length)).ctes;
+  }
 
+  public parseCtesInSelection(sql: string): {
+    ctes: Cte[];
+    mainQuery: string;
+  } {
+    let cleanSql = this.removeComments(sql);
+    // Remove leading WITH if present
+    cleanSql = cleanSql.replace(/^\s*WITH\s+/i, "");
+    // Remove leading comma if present (e.g. if user selected ", cte AS...")
+    cleanSql = cleanSql.replace(/^\s*,\s*/, "");
+    const result = this.parseCteLoop(cleanSql);
+    return { ctes: result.ctes, mainQuery: result.remaining };
+  }
+
+  private parseCteLoop(remaining: string): {
+    ctes: Cte[];
+    remaining: string; // Returns the remaining string (main query)
+  } {
+    const ctes: Cte[] = [];
     while (true) {
       // Match CTE name and AS
       // Handle quoted identifiers too? "my-cte" AS ...
@@ -53,8 +71,7 @@ export class CteParser {
         break;
       }
     }
-
-    return ctes;
+    return { ctes, remaining: remaining || "" }; // Ensure remaining is string
   }
 
   public resolveDependencies(selection: string, ctes: Cte[]): Cte[] {
