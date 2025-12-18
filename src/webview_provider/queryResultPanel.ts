@@ -362,6 +362,18 @@ export class QueryResultPanel extends AltimateWebviewProvider {
       this.telemetry.sendTelemetryEvent(
         isHistoryTab ? "QueryHistoryExecuteSql" : "QueryBookmarkExecuteSql",
       );
+      const destructiveRegex =
+        /\b(DELETE|DROP|ALTER|UPDATE|INSERT|GRANT|REVOKE|TRUNCATE|SET)\b/i;
+      if (destructiveRegex.test(message.query)) {
+        const answer = await window.showWarningMessage(
+          "You are running a destructive query. This might modify your data. Do you want to proceed?",
+          { modal: true },
+          "Yes",
+        );
+        if (answer !== "Yes") {
+          return;
+        }
+      }
       if (message.limit !== undefined) {
         if (message.limit === 0) {
           const cleanQuery = message.query
@@ -609,6 +621,19 @@ export class QueryResultPanel extends AltimateWebviewProvider {
           dependencies.map((c) => `${c.name} AS (${c.body})`).join(",\n") +
           "\n";
         query = cteString + query;
+      }
+    }
+
+    const destructiveRegex =
+      /\b(DELETE|DROP|ALTER|UPDATE|INSERT|GRANT|REVOKE|TRUNCATE|SET)\b/i;
+    if (destructiveRegex.test(query)) {
+      const answer = await window.showWarningMessage(
+        "You are running a destructive query. This might modify your data. Do you want to proceed?",
+        { modal: true },
+        "Yes",
+      );
+      if (answer !== "Yes") {
+        return;
       }
     }
 
