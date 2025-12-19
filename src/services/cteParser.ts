@@ -16,23 +16,42 @@ export class CteParser {
       return [];
     }
 
-    return this.parseCteLoop(cleanSql.substring(withMatch[0].length)).ctes;
+    return this.parseCteLoop(
+      cleanSql.substring(withMatch[0].length),
+      sql.substring(withMatch[0].length),
+    ).ctes;
   }
 
   public parseCtesInSelection(sql: string): {
     ctes: Cte[];
     mainQuery: string;
   } {
-    let cleanSql = this.removeComments(sql);
+    const cleanSql = this.removeComments(sql);
+    let offset = 0;
+
     // Remove leading WITH if present
-    cleanSql = cleanSql.replace(/^\s*WITH\s+/i, "");
-    // Remove leading comma if present (e.g. if user selected ", cte AS...")
-    cleanSql = cleanSql.replace(/^\s*,\s*/, "");
-    const result = this.parseCteLoop(cleanSql);
+    const withMatch = cleanSql.match(/^\s*WITH\s+/i);
+    if (withMatch) {
+      offset += withMatch[0].length;
+    }
+
+    // Remove leading comma if present
+    const commaMatch = cleanSql.substring(offset).match(/^\s*,\s*/);
+    if (commaMatch) {
+      offset += commaMatch[0].length;
+    }
+
+    const result = this.parseCteLoop(
+      cleanSql.substring(offset),
+      sql.substring(offset),
+    );
     return { ctes: result.ctes, mainQuery: result.remaining };
   }
 
-  private parseCteLoop(remaining: string): {
+  private parseCteLoop(
+    cleanRemaining: string,
+    originalRemaining: string,
+  ): {
     ctes: Cte[];
     remaining: string; // Returns the remaining string (main query)
   } {
@@ -40,7 +59,7 @@ export class CteParser {
     while (true) {
       // Match CTE name and AS
       // Handle quoted identifiers too? "my-cte" AS ...
-      const cteStartMatch = remaining.match(
+      const cteStartMatch = cleanRemaining.match(
         /^\s*(?:([a-zA-Z0-9_]+)|"([^"]+)")\s+AS\s*\(/i,
       );
       if (!cteStartMatch) {
@@ -52,26 +71,33 @@ export class CteParser {
 
       // Find matching closing parenthesis
       const bodyEndIndex = this.findMatchingParenthesis(
-        remaining,
+        cleanRemaining,
         bodyStartIndex - 1,
       );
       if (bodyEndIndex === -1) {
         break; // Malformed SQL
       }
 
-      const body = remaining.substring(bodyStartIndex, bodyEndIndex);
+      const body = originalRemaining.substring(bodyStartIndex, bodyEndIndex);
       ctes.push({ name, body });
 
       // Check for comma or end of WITH block
-      remaining = remaining.substring(bodyEndIndex + 1).trim();
-      if (remaining.startsWith(",")) {
-        remaining = remaining.substring(1).trim();
+      let nextIndex = bodyEndIndex + 1;
+      const lookAhead = cleanRemaining.substring(nextIndex);
+      const commaMatch = lookAhead.match(/^\s*,/);
+
+      if (commaMatch) {
+        nextIndex += commaMatch[0].length;
+        cleanRemaining = cleanRemaining.substring(nextIndex);
+        originalRemaining = originalRemaining.substring(nextIndex);
       } else {
         // End of WITH block
+        cleanRemaining = cleanRemaining.substring(nextIndex);
+        originalRemaining = originalRemaining.substring(nextIndex);
         break;
       }
     }
-    return { ctes, remaining: remaining || "" }; // Ensure remaining is string
+    return { ctes, remaining: originalRemaining || "" };
   }
 
   public resolveDependencies(selection: string, ctes: Cte[]): Cte[] {
@@ -110,8 +136,14 @@ export class CteParser {
 
   private removeComments(sql: string): string {
     // Simple comment removal (single line -- and multi line /* */)
-    // This is naive and might break if comments are inside strings, but sufficient for finding WITH block structure
-    return sql.replace(/--.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Also remove Jinja blocks {{ ... }} and {% ... %} and {# ... #} to avoid matching keywords inside them
+    // We replace with spaces to preserve indices for extracting original body
+    return sql
+      .replace(/--.*$/gm, (match) => " ".repeat(match.length))
+      .replace(/\/\*[\s\S]*?\*\//g, (match) => " ".repeat(match.length))
+      .replace(/{{[\s\S]*?}}/g, (match) => " ".repeat(match.length))
+      .replace(/{%[\s\S]*?%}/g, (match) => " ".repeat(match.length))
+      .replace(/{#[\s\S]*?#}/g, (match) => " ".repeat(match.length));
   }
 
   private findMatchingParenthesis(text: string, openIndex: number): number {
