@@ -1,14 +1,14 @@
+import PreTag from "@modules/markdown/PreTag";
 import QueryPanelDefaultView from "@modules/queryPanel/QueryPanelDefaultView";
 import useQueryPanelState from "@modules/queryPanel/useQueryPanelState";
-import QueryPanelLoader from "./QueryPanelLoader";
-import PerspectiveViewer from "../perspective/PerspectiveViewer";
-import QueryPanelError from "./QueryPanelError";
 import { CodeBlock } from "@uicore";
-import PreTag from "@modules/markdown/PreTag";
-import { QueryPanelTitleTabState } from "./types";
-import QueryPanelHistory from "../queryPanelQueryHistory/QueryPanelHistory";
-import QueryPanelBookmarks from "../queryPanelBookmarks/QueryPanelBookmarks";
 import PerspectiveErrorBoundary from "../perspective/PerspectiveErrorBoundary";
+import PerspectiveViewer from "../perspective/PerspectiveViewer";
+import QueryPanelBookmarks from "../queryPanelBookmarks/QueryPanelBookmarks";
+import QueryPanelHistory from "../queryPanelQueryHistory/QueryPanelHistory";
+import QueryPanelError from "./QueryPanelError";
+import QueryPanelLoader from "./QueryPanelLoader";
+import { QueryPanelTitleTabState } from "./types";
 
 const QueryPanelContent = ({
   tabState,
@@ -30,7 +30,7 @@ const QueryPanelContent = ({
     return (
       <div style={{ width: "fit-content" }}>
         <PreTag text={compiledCodeMarkup}>
-          <CodeBlock code={compiledCodeMarkup} language="sql" showLineNumbers/>
+          <CodeBlock code={compiledCodeMarkup} language="sql" showLineNumbers />
         </PreTag>
       </div>
     );
@@ -42,13 +42,14 @@ const QueryPanelContent = ({
 
   if (queryResults) {
     return (
-    <PerspectiveErrorBoundary>
-      <PerspectiveViewer
-        data={queryResults.data}
-        columnNames={queryResults.columnNames}
-        columnTypes={queryResults.columnTypes}
-      />
-    </PerspectiveErrorBoundary>
+      <PerspectiveErrorBoundary>
+        <PerspectiveViewer
+          key={queryResults.columnNames.join(",")}
+          data={queryResults.data}
+          columnNames={queryResults.columnNames}
+          columnTypes={queryResults.columnTypes}
+        />
+      </PerspectiveErrorBoundary>
     );
   }
 

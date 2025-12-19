@@ -66,9 +66,21 @@ const PerspectiveViewer = ({
     }
     const limit =
       typeof maxRowCountPerPage === "number" ? maxRowCountPerPage : 100;
+
+    // Reset current page if data length changes such that current page is invalid
+    const total = Math.ceil(data.length / limit);
+    if (currentPage > total && total > 0) {
+      setCurrentPage(1);
+      return;
+    }
+
     const start = (currentPage - 1) * limit;
     const end = start + limit;
-    setPaginatedData(data.slice(start, end));
+    const slicedData = data.slice(start, end).map((row, index) => ({
+      "#": start + index + 1,
+      ...(row as Record<string, unknown>),
+    }));
+    setPaginatedData(slicedData as unknown as TableData);
   }, [data, currentPage, maxRowCountPerPage]);
 
   useEffect(() => {
@@ -142,7 +154,14 @@ const PerspectiveViewer = ({
         panelLogger.error("No data available for downloading.");
         return;
       }
-      const csvContent = dataToCsv(columnNames, data);
+      const dataWithIndex = data.map((row, index) => ({
+        "#": index + 1,
+        ...(row as Record<string, unknown>),
+      }));
+      const csvContent = dataToCsv(
+        ["#", ...columnNames],
+        dataWithIndex as unknown as TableData,
+      );
       if (!csvContent) {
         panelLogger.info("empty csv content", columnNames, data);
         return;
@@ -205,6 +224,7 @@ const PerspectiveViewer = ({
     };
 
     const schema: Record<string, string> = {};
+    schema["#"] = "integer";
     for (let i = 0; i < columnNames.length; i++) {
       schema[columnNames[i]] = mapType(columnTypes[i]);
     }
@@ -335,14 +355,21 @@ const PerspectiveViewer = ({
   );
 
   return (
-    <>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        width: "100%",
+      }}
+    >
       <perspective-viewer
         class={classes.altimatePerspectiveViewer}
         ref={perspectiveViewerRef}
-        style={styles}
+        style={{ ...styles, flex: 1, minHeight: 0 }}
       ></perspective-viewer>
       {totalPages > 1 && (
-        <div className="d-flex justify-content-center mt-2">
+        <div className="d-flex justify-content-center mt-2 flex-shrink-0">
           <Pagination>
             <PaginationItem disabled={currentPage === 1}>
               <PaginationLink first onClick={() => setCurrentPage(1)} />
@@ -378,7 +405,7 @@ const PerspectiveViewer = ({
       >
         <pre>{drawerData}</pre>
       </Drawer>
-    </>
+    </div>
   );
 };
 export default PerspectiveViewer;
