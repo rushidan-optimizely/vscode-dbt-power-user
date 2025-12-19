@@ -9,17 +9,44 @@ export class CteParser {
   public findCtes(sql: string): Cte[] {
     // Remove comments to simplify parsing
     const cleanSql = this.removeComments(sql);
+    const ctes: Cte[] = [];
 
-    // Find the WITH clause
-    const withMatch = cleanSql.match(/^\s*WITH\s+/i);
-    if (!withMatch) {
-      return [];
+    // Regex to find potential CTE definitions: identifier AS (
+    // We use a global regex to find all occurrences
+    const cteRegex = /([a-zA-Z0-9_]+|"[^"]+")\s+AS\s*\(/gi;
+
+    let match;
+    while ((match = cteRegex.exec(cleanSql)) !== null) {
+      const name = match[1].replace(/"/g, ""); // Remove quotes if present
+      const asIndex = match.index;
+      const openParenIndex = asIndex + match[0].length - 1; // The last char is '('
+
+      // Find matching closing parenthesis
+      const closeParenIndex = this.findMatchingParenthesis(
+        cleanSql,
+        openParenIndex,
+      );
+      if (closeParenIndex === -1) {
+        continue;
+      }
+
+      const body = sql.substring(openParenIndex + 1, closeParenIndex);
+      const cleanBody = cleanSql.substring(openParenIndex + 1, closeParenIndex);
+
+      // Validate body starts with a query keyword
+      // We trim leading whitespace/newlines
+      const trimmedBody = cleanBody.trim();
+
+      // Check if it starts with a keyword
+      // Keywords: SELECT, WITH, VALUES, INSERT, UPDATE, DELETE, TABLE, (
+      if (
+        /^(SELECT|WITH|VALUES|INSERT|UPDATE|DELETE|TABLE|\()/i.test(trimmedBody)
+      ) {
+        ctes.push({ name, body });
+      }
     }
 
-    return this.parseCteLoop(
-      cleanSql.substring(withMatch[0].length),
-      sql.substring(withMatch[0].length),
-    ).ctes;
+    return ctes;
   }
 
   public parseCtesInSelection(sql: string): {
@@ -54,12 +81,17 @@ export class CteParser {
   ): {
     ctes: Cte[];
     remaining: string; // Returns the remaining string (main query)
+    consumedLength: number;
   } {
     const ctes: Cte[] = [];
+    let totalConsumed = 0;
+    let currentClean = cleanRemaining;
+    let currentOriginal = originalRemaining;
+
     while (true) {
       // Match CTE name and AS
       // Handle quoted identifiers too? "my-cte" AS ...
-      const cteStartMatch = cleanRemaining.match(
+      const cteStartMatch = currentClean.match(
         /^\s*(?:([a-zA-Z0-9_]+)|"([^"]+)")\s+AS\s*\(/i,
       );
       if (!cteStartMatch) {
@@ -71,33 +103,39 @@ export class CteParser {
 
       // Find matching closing parenthesis
       const bodyEndIndex = this.findMatchingParenthesis(
-        cleanRemaining,
+        currentClean,
         bodyStartIndex - 1,
       );
       if (bodyEndIndex === -1) {
         break; // Malformed SQL
       }
 
-      const body = originalRemaining.substring(bodyStartIndex, bodyEndIndex);
+      const body = currentOriginal.substring(bodyStartIndex, bodyEndIndex);
       ctes.push({ name, body });
 
       // Check for comma or end of WITH block
       let nextIndex = bodyEndIndex + 1;
-      const lookAhead = cleanRemaining.substring(nextIndex);
+      const lookAhead = currentClean.substring(nextIndex);
       const commaMatch = lookAhead.match(/^\s*,/);
 
       if (commaMatch) {
         nextIndex += commaMatch[0].length;
-        cleanRemaining = cleanRemaining.substring(nextIndex);
-        originalRemaining = originalRemaining.substring(nextIndex);
+        totalConsumed += nextIndex;
+        currentClean = currentClean.substring(nextIndex);
+        currentOriginal = currentOriginal.substring(nextIndex);
       } else {
         // End of WITH block
-        cleanRemaining = cleanRemaining.substring(nextIndex);
-        originalRemaining = originalRemaining.substring(nextIndex);
+        totalConsumed += nextIndex;
+        currentClean = currentClean.substring(nextIndex);
+        currentOriginal = currentOriginal.substring(nextIndex);
         break;
       }
     }
-    return { ctes, remaining: originalRemaining || "" };
+    return {
+      ctes,
+      remaining: currentOriginal || "",
+      consumedLength: totalConsumed,
+    };
   }
 
   public resolveDependencies(selection: string, ctes: Cte[]): Cte[] {
@@ -137,10 +175,12 @@ export class CteParser {
   private removeComments(sql: string): string {
     // Simple comment removal (single line -- and multi line /* */)
     // Also remove Jinja blocks {{ ... }} and {% ... %} and {# ... #} to avoid matching keywords inside them
+    // Also remove single-quoted strings to avoid matching keywords inside them
     // We replace with spaces to preserve indices for extracting original body
     return sql
       .replace(/--.*$/gm, (match) => " ".repeat(match.length))
       .replace(/\/\*[\s\S]*?\*\//g, (match) => " ".repeat(match.length))
+      .replace(/'(?:[^']|'')*'/g, (match) => " ".repeat(match.length))
       .replace(/{{[\s\S]*?}}/g, (match) => " ".repeat(match.length))
       .replace(/{%[\s\S]*?%}/g, (match) => " ".repeat(match.length))
       .replace(/{#[\s\S]*?#}/g, (match) => " ".repeat(match.length));
