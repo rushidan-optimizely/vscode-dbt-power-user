@@ -13,6 +13,7 @@ For any issues or bugs, please [contact us](https://www.altimate.ai/support) via
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | [Auto-complete dbt™ code](#autocomplete)                   | Auto-fill model names, macros, sources and docs. Click on model names, macros, sources to go to definitions.                            |
 | [Preview Query results and Analyze](#querypreview)          | Generate dbt™ model / query results. Export as CSV or analyze results by creating graphs, filters, groups                              |
+| [Smart CTE Execution](#smartcte)                            | Execute individual CTEs with automatic dependency resolution. Debug complex queries by running parts of the chain in isolation.         |
 | [Column lineage](#lineage)                                  | Model lineage as well as column lineage                                                                                                 |
 | [Generate dbt™ Models](#genmodel)                          | from source files or convert SQL to dbt™ Model (docs)                                                                                  |
 | [Generate documentation](#gendoc)                           | Generate model and column descriptions or write in the UI editor. Save formatted text in YAML files.                                    |
@@ -40,6 +41,14 @@ Auto-fill model names, macros, sources and docs. Click on model names, macros, s
 Generate dbt™ model / query results. Export as CSV or analyze results by creating graphs, filters, groups. [(docs)](https://docs.myaltimate.com/test/queryResults/)
 
 ![previewquery](media/images/previewquery.gif)
+
+### <a id="smartcte">Smart CTE Execution</a>
+
+Debug complex SQL models by executing individual Common Table Expressions (CTEs) in isolation.
+
+- **Isolated Execution**: Highlight a CTE definition or a subquery to run it independently.
+- **Auto-Dependency Resolution**: The extension intelligently parses your query to find and include all upstream CTEs required for your selection.
+- **Robust Parsing**: Handles multiple `WITH` blocks, Jinja templates, and ignores comments/strings to ensure accurate execution.
 
 ### <a id="lineage">Column lineage</a>
 
